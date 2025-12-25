@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: postgres-pv
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard
+  hostPath:
+    path: /data/superset/postgres-data
+    type: DirectoryOrCreate  # 自动创建目录（如果不存在）
+  persistentVolumeReclaimPolicy: Retain  # 保留数据（删除PVC后PV不被删除）
+  
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: superset
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: standard  # 关键：指定存储类，匹配PV
+  resources:
+    requests:
+      storage: 10Gi
+
