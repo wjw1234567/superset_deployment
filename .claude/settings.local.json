@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker compose *)",
+      "Bash(openssl rand *)",
+      "Bash(docker volume *)",
+      "Bash(docker run *)",
+      "Bash(docker stop *)",
+      "Bash(Read --file_path \"C:\\\\Users\\\\13106\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\D--Pycharm-Project-Superset\\\\99d9cd44-a0d6-4fce-96a5-3e83aabfd2f2\\\\tasks\\\\bi4rkrybo.output\")",
+      "Bash(docker rm *)",
+      "Bash(docker exec *)",
+      "Bash(MSYS2_ARG_CONV_EXCL=\"*\" docker run --rm --entrypoint sh superset-superset -c '/app/.venv/bin/pip install psycopg2-binary 2>&1')",
+      "Bash(MSYS2_ARG_CONV_EXCL=\"*\" docker run *)",
+      "Bash(docker history *)",
+      "Bash(MSYS2_ARG_CONV_EXCL=\"*\" docker compose exec *)",
+      "Bash(MSYS2_ARG_CONV_EXCL=* docker compose exec superset sh -c ' *)",
+      "Bash(MSYS2_ARG_CONV_EXCL=\"*\" docker compose run *)",
+      "Bash(MSYS2_ARG_CONV_EXCL=\"*\" docker compose --env-file .env down)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8088/health)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8088/health/)",
+      "Bash(curl -s -X POST http://localhost:8088/api/v1/security/login -H 'Content-Type: application/json' -d '{\"username\":\"admin\",\"password\":\"admin\",\"provider\":\"ldap\"}')",
+      "Bash(python -c ' *)",
+      "Bash(curl -s -H 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJmcmVzaCI6dHJ1ZSwiaWF0IjoxNzgxNTkyMzM1LCJqdGkiOiJkZjZjOTM5Ni1iMjNmLTQ3NWUtYTZhMi05NGJiNWQxOGViZTkiLCJ0eXBlIjoiYWNjZXNzIiwic3ViIjoiMSIsIm5iZiI6MTc4MTU5MjMzNSwiY3NyZiI6IjI1MDgyMmMzLWZiOGMtNGZkNi1iOTY2LWEzMGZkMGZmODczZSIsImV4cCI6MTc4MTU5MzIzNX0.jhCgcXU2BMIRK_Ar1ErMOzISydNtyaHMUi9CJStztc8' http://localhost:8088/api/v1/role/)",
+      "Bash(chmod +x /d/Pycharm_Project/Superset/quick-auth.sh)",
+      "Bash(MSYS2_ARG_CONV_EXCL=* docker compose exec -T superset sh -c ' *)",
+      "Bash(bash *)",
+      "Bash(grep -n '\\\\$UID' /d/Pycharm_Project/Superset/quick-auth.sh)"
+    ]
+  }
+}

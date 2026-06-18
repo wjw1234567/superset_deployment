@@ -1,0 +1,8 @@
+# ============================================================
+# 自定义 OpenLDAP 镜像
+# 将 init.ldif 直接打包进镜像，避免 bind mount 导致的 sed 问题
+# ============================================================
+FROM osixia/openldap:1.5.0
+
+# 将自定义 LDIF 数据复制到镜像中
+COPY ldap/init.ldif /container/service/slapd/assets/config/bootstrap/ldif/custom/init.ldif

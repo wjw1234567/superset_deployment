@@ -1,0 +1,215 @@
+# ============================================================
+# Docker Compose - Superset 6.0.0 + PostgreSQL 16 + Redis 7 + LDAP
+# ============================================================
+# 使用方法:
+#   docker compose up -d                    # 启动全部服务
+#   docker compose logs -f superset         # 查看 Superset 日志
+#   docker compose down -v                  # 停止并删除全部（含数据卷）
+# ============================================================
+
+networks:
+  superset_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  ldap_data:
+    driver: local
+  ldap_config:
+    driver: local
+  superset_home:
+    driver: local
+
+# ---------- 服务定义 ----------
+services:
+
+  # ==================== PostgreSQL 16 ====================
+  postgres:
+    image: postgres:16
+    container_name: superset-postgres
+    restart: always
+    networks:
+      - superset_net
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-superset}
+      POSTGRES_USER: ${POSTGRES_USER:-superset}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-superset}
+      TZ: Asia/Shanghai
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-superset} -d ${POSTGRES_DB:-superset}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ==================== Redis 7 ====================
+  redis:
+    image: redis:7
+    container_name: superset-redis
+    restart: always
+    networks:
+      - superset_net
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --save 900 1 --save 300 10 --save 60 10000
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ==================== OpenLDAP ====================
+  ldap:
+    build:
+      context: .
+      dockerfile: Dockerfile.ldap
+    container_name: superset-ldap
+    restart: always
+    networks:
+      - superset_net
+    ports:
+      - "${LDAP_PORT:-389}:389"
+    volumes:
+      - ldap_data:/var/lib/ldap
+      - ldap_config:/etc/ldap/slapd.d
+    environment:
+      LDAP_ORGANISATION: ${LDAP_ORGANISATION:-Example Inc.}
+      LDAP_DOMAIN: ${LDAP_DOMAIN:-example.org}
+      LDAP_ADMIN_PASSWORD: ${LDAP_ADMIN_PASSWORD:-admin}
+      LDAP_CONFIG_PASSWORD: ${LDAP_CONFIG_PASSWORD:-config}
+      LDAP_TLS: "false"
+      TZ: Asia/Shanghai
+    healthcheck:
+      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://localhost:389", "-b", "dc=example,dc=org", "-D", "cn=admin,dc=example,dc=org", "-w", "${LDAP_ADMIN_PASSWORD:-admin}"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+
+  # ==================== phpLDAPadmin (Web 管理界面) ====================
+  ldap-admin:
+    image: osixia/phpldapadmin:latest
+    container_name: superset-ldap-admin
+    restart: always
+    networks:
+      - superset_net
+    ports:
+      - "${LDAP_ADMIN_PORT:-8080}:80"
+    environment:
+      PHPLDAPADMIN_LDAP_HOSTS: ldap
+      PHPLDAPADMIN_HTTPS: "false"
+      PHPLDAPADMIN_TRUST_ALL_SSL: "true"
+    depends_on:
+      ldap:
+        condition: service_healthy
+
+  # ==================== Superset 初始化 (一次性) ====================
+  superset-init:
+    build:
+      context: .
+      dockerfile: Dockerfile.superset
+    container_name: superset-init
+    user: root
+    networks:
+      - superset_net
+    volumes:
+      - ./superset_config.py:/app/pythonpath/superset_config.py:ro
+      - superset_home:/app/superset_home
+    env_file:
+      - .env
+    environment:
+      PYTHONPATH: /app/pythonpath
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ldap:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - |
+        echo ">>> 1/4 db upgrade..."
+        superset db upgrade
+        echo ">>> 2/4 init..."
+        superset init
+        echo ">>> 3/4 create admin..."
+        superset fab create-admin \
+          --username "$${SUPERSET_ADMIN_USERNAME:-admin}" \
+          --password "$${SUPERSET_ADMIN_PASSWORD:-admin}" \
+          --firstname Admin \
+          --lastname User \
+          --email "$${SUPERSET_ADMIN_EMAIL:-admin@example.org}" \
+          2>/dev/null || true
+        echo ">>> 4/4 init complete!"
+        echo "========================"
+        echo " Superset 初始化完毕"
+        echo "========================"
+
+  # ==================== Superset Web 服务 ====================
+  superset:
+    build:
+      context: .
+      dockerfile: Dockerfile.superset
+    image: superset-custom:6.0.0
+    container_name: superset-web
+    user: root
+    restart: always
+    networks:
+      - superset_net
+    ports:
+      - "${SUPERSET_PORT:-8088}:8088"
+    volumes:
+      - ./superset_config.py:/app/pythonpath/superset_config.py:ro
+      - superset_home:/app/superset_home
+    env_file:
+      - .env
+    environment:
+      PYTHONPATH: /app/pythonpath
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      ldap:
+        condition: service_healthy
+      superset-init:
+        condition: service_completed_successfully
+    command:
+      - sh
+      - -c
+      - gunicorn --bind 0.0.0.0:8088 --workers 4 --timeout 120 --limit-request-line 0 --limit-request-field_size 0 'superset.app:create_app()'
+
+  # ==================== Superset Celery Worker (异步查询) ====================
+  superset-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile.superset
+    container_name: superset-worker
+    user: root
+    restart: always
+    networks:
+      - superset_net
+    volumes:
+      - ./superset_config.py:/app/pythonpath/superset_config.py:ro
+      - superset_home:/app/superset_home
+    env_file:
+      - .env
+    environment:
+      PYTHONPATH: /app/pythonpath
+    depends_on:
+      superset-init:
+        condition: service_completed_successfully
+    command: >
+      sh -c "celery -A superset.tasks.celery_app:app worker --pool=prefork -c 4 -l INFO"

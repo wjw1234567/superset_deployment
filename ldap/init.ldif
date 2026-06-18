@@ -1,0 +1,82 @@
+# LDAP 初始数据 - Example Inc.
+# 此文件在 LDAP 容器首次启动时自动导入
+
+dn: ou=people,dc=example,dc=org
+objectclass: organizationalUnit
+ou: people
+
+dn: ou=groups,dc=example,dc=org
+objectclass: organizationalUnit
+ou: groups
+
+# ---------- 用户 ----------
+
+dn: uid=admin,ou=people,dc=example,dc=org
+objectclass: top
+objectclass: person
+objectclass: organizationalPerson
+objectclass: inetOrgPerson
+uid: admin
+cn: Admin User
+sn: Admin
+givenName: Admin
+mail: admin@example.org
+userPassword: admin
+description: Local Administrator
+
+dn: uid=superset_admin,ou=people,dc=example,dc=org
+objectclass: top
+objectclass: person
+objectclass: organizationalPerson
+objectclass: inetOrgPerson
+uid: superset_admin
+cn: Admin User
+sn: User
+givenName: Admin
+mail: superset_admin@example.org
+userPassword: admin123
+description: Superset Administrator
+
+dn: uid=alice,ou=people,dc=example,dc=org
+objectclass: top
+objectclass: person
+objectclass: organizationalPerson
+objectclass: inetOrgPerson
+uid: alice
+cn: Alice Wang
+sn: Wang
+givenName: Alice
+mail: alice@example.org
+userPassword: alice123
+description: Data Analyst
+
+dn: uid=bob,ou=people,dc=example,dc=org
+objectclass: top
+objectclass: person
+objectclass: organizationalPerson
+objectclass: inetOrgPerson
+uid: bob
+cn: Bob Li
+sn: Li
+givenName: Bob
+mail: bob@example.org
+userPassword: bob123
+description: Engineer
+
+# ---------- 角色 / 组 ----------
+
+dn: cn=superset_admins,ou=groups,dc=example,dc=org
+objectclass: top
+objectclass: groupOfUniqueNames
+cn: superset_admins
+uniqueMember: uid=superset_admin,ou=people,dc=example,dc=org
+uniqueMember: uid=admin,ou=people,dc=example,dc=org
+description: Superset Administrators group
+
+dn: cn=superset_users,ou=groups,dc=example,dc=org
+objectclass: top
+objectclass: groupOfUniqueNames
+cn: superset_users
+uniqueMember: uid=alice,ou=people,dc=example,dc=org
+uniqueMember: uid=bob,ou=people,dc=example,dc=org
+description: Superset Regular Users group
