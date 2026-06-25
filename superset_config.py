@@ -107,7 +107,7 @@ CACHE_CONFIG = {
 
 DATA_CACHE_CONFIG = {
     "CACHE_TYPE": "RedisCache",
-    "CACHE_DEFAULT_TIMEOUT": 900,
+    "CACHE_DEFAULT_TIMEOUT": 300,
     "CACHE_KEY_PREFIX": "superset_data_",
     "CACHE_REDIS_URL": os.environ.get("CELERY_RESULT_BACKEND", "redis://redis:6379/2"),
 }
@@ -139,14 +139,68 @@ ALLOWED_EXTENSIONS = {"csv", "tsv", "json", "parquet"}
 # Web 服务器
 SERVER_WORKER_AMOUNT = 4
 
+# 启用 Jinja 模板处理（默认关闭，开启后才支持 {{ rls_filter() }}）
+FEATURE_FLAGS = {
+    "ENABLE_TEMPLATE_PROCESSING": True,
+}
+
 # ---------- RLS 行级权限 ----------
-# rls_filter() Jinja 模板函数，从 ClickHouse 映射表获取行级过滤条件
+# rls_filter() Jinja 模板函数，从 ClickHouse 获取行级过滤条件
 RLS_CLICKHOUSE_HOST = "host.docker.internal"
 RLS_CLICKHOUSE_PORT = 8123
 RLS_CLICKHOUSE_USER = "default"
 RLS_CLICKHOUSE_PASSWORD = "ck_test"
-RLS_CLICKHOUSE_DATABASE = "default"
-RLS_MAPPING_TABLE = "user_rls_map"
+RLS_CLICKHOUSE_DATABASE = "superset"
+
+# RLS 表配置：每个部门一套表
+# personal_tables: 个人例外规则，按用户名过滤
+# group_tables: 组关系表 + 组规则表（会自动 JOIN）
+RLS_CONFIG = {
+    "personal_tables": [
+        "user_rls_map_it",
+    ],
+    "group_tables": [
+        ("user_group_map_it", "group_rls_map_it"),
+    ],
+}
+
+
+def _rls_query_mapping(client, dataset_name: str) -> list:
+    """查询所有 RLS 规则（个人表 + 组表），返回 (dimension, value) 行列表。"""
+    from flask_login import current_user
+    try:
+        username = current_user.username if current_user and not current_user.is_anonymous else None
+    except Exception:
+        username = None
+    if not username:
+        return []
+
+    sql_parts = []
+    db = RLS_CLICKHOUSE_DATABASE
+
+    # 1. 个人规则
+    for table in RLS_CONFIG.get("personal_tables", []):
+        sql_parts.append(
+            f"SELECT dimension, value FROM {db}.{table} "
+            f"WHERE username = {{username:String}} AND dataset = {{dataset:String}}"
+        )
+
+    # 2. 组规则（JOIN user_group_map + group_rls_map）
+    for ug_table, rls_table in RLS_CONFIG.get("group_tables", []):
+        sql_parts.append(
+            f"SELECT rls.dimension, rls.value FROM {db}.{ug_table} ug "
+            f"JOIN {db}.{rls_table} rls ON ug.group_name = rls.group_name "
+            f"WHERE ug.username = {{username:String}} AND rls.dataset = {{dataset:String}}"
+        )
+
+    full_sql = " UNION ALL ".join(sql_parts)
+    if not full_sql:
+        return []
+
+    return client.query(
+        full_sql,
+        parameters={"username": username, "dataset": dataset_name},
+    ).result_rows
 
 
 def rls_filter(dataset_name: str) -> str:
@@ -155,14 +209,16 @@ def rls_filter(dataset_name: str) -> str:
     SQL 中使用:
         SELECT * FROM sales WHERE 1=1 {{ rls_filter('sales_data') }}
 
-    返回: AND region IN ('SH') AND department IN ('Finance')
-          ClickHouse 不可达或无规则时返回空字符串
+    返回: AND region IN ('SH') AND department IN ('Finance') 或空字符串
     """
     import clickhouse_connect
     from collections import defaultdict
-    from flask import current_user
+    from flask_login import current_user
 
-    username = current_user.username if current_user and not current_user.is_anonymous else None
+    try:
+        username = current_user.username if current_user and not current_user.is_anonymous else None
+    except Exception:
+        username = None
     if not username:
         return ""
 
@@ -171,11 +227,7 @@ def rls_filter(dataset_name: str) -> str:
             host=RLS_CLICKHOUSE_HOST, port=RLS_CLICKHOUSE_PORT,
             user=RLS_CLICKHOUSE_USER, password=RLS_CLICKHOUSE_PASSWORD,
         )
-        rows = client.query(
-            f"SELECT dimension, value FROM {RLS_CLICKHOUSE_DATABASE}.{RLS_MAPPING_TABLE} "
-            f"WHERE username = {{username:String}} AND dataset = {{dataset:String}}",
-            parameters={"username": username, "dataset": dataset_name},
-        ).result_rows
+        rows = _rls_query_mapping(client, dataset_name)
 
         if not rows:
             return ""
@@ -189,11 +241,40 @@ def rls_filter(dataset_name: str) -> str:
             quoted = ", ".join(f"'{v}'" for v in sorted(vals))
             clauses.append(f"{dim} IN ({quoted})")
 
-        return " AND " + " AND ".join(clauses)
+        return "AND " + " AND ".join(clauses)
     except Exception:
         return ""
 
 
-JINJA_TEMPLATE_FUNCTIONS = {
+def rls_cache_key(dataset_name: str) -> str:
+    """返回当前用户 RLS 规则的哈希值，用于缓存键隔离。
+    当 RLS 映射表中的数据变化时，哈希值改变，缓存自动失效。
+    SQL 中使用:
+        {% set _ = cache_key_wrapper(rls_cache_key('sales_data')) %}
+    """
+    import clickhouse_connect
+    import hashlib
+    from flask_login import current_user
+
+    try:
+        username = current_user.username if current_user and not current_user.is_anonymous else None
+    except Exception:
+        username = None
+    if not username:
+        return ""
+
+    try:
+        client = clickhouse_connect.get_client(
+            host=RLS_CLICKHOUSE_HOST, port=RLS_CLICKHOUSE_PORT,
+            user=RLS_CLICKHOUSE_USER, password=RLS_CLICKHOUSE_PASSWORD,
+        )
+        rows = _rls_query_mapping(client, dataset_name)
+        return hashlib.md5(str(sorted(rows)).encode()).hexdigest()
+    except Exception:
+        return ""
+
+
+JINJA_CONTEXT_ADDONS = {
     "rls_filter": rls_filter,
+    "rls_cache_key": rls_cache_key,
 }

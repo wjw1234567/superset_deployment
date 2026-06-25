@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: superset-web
+  namespace: superset
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: superset-web
+  template:
+    metadata:
+      labels:
+        app: superset-web
+    spec:
+      initContainers:
+      - name: wait-for-db
+        image: busybox
+        command: ["sh", "-c", "until nc -z superset-postgres 5432; do sleep 2; done"]
+      containers:
+      - name: superset
+        image: your_dockerhub_id/superset-custom:6.0.0
+        ports:
+        - containerPort: 8088
+        command:
+        - sh
+        - -c
+        - gunicorn --bind 0.0.0.0:8088 --workers 4 --timeout 120 \
+            --limit-request-line 0 --limit-request-field_size 0 \
+            'superset.app:create_app()'
+        envFrom:
+        - secretRef:
+            name: superset-secret
+        - configMapRef:
+            name: superset-config
+        env:
+        - name: SQLALCHEMY_DATABASE_URI
+          value: "postgresql+psycopg2://superset:superset@superset-postgres:5432/superset"
+        volumeMounts:
+        - name: config
+          mountPath: /app/pythonpath/superset_config.py
+          subPath: superset_config.py
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8088
+          initialDelaySeconds: 30
+          periodSeconds: 15
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8088
+          initialDelaySeconds: 60
+          periodSeconds: 30
+        resources:
+          requests:
+            memory: "1Gi"
+            cpu: "500m"
+          limits:
+            memory: "4Gi"
+            cpu: "2"
+      volumes:
+      - name: config
+        configMap:
+          name: superset-config
+          items:
+          - key: superset_config.py
+            path: superset_config.py
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: superset-web
+  namespace: superset
+spec:
+  selector:
+    app: superset-web
+  ports:
+  - port: 8088
+    targetPort: 8088
+  type: ClusterIP

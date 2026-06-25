@@ -1,0 +1,49 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: superset-init
+  namespace: superset
+spec:
+  ttlSecondsAfterFinished: 120
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: superset-init
+        image: your_dockerhub_id/superset-custom:6.0.0
+        command:
+        - sh
+        - -c
+        - |
+          echo ">>> 1/4 db upgrade..."
+          superset db upgrade
+          echo ">>> 2/4 init..."
+          superset init
+          echo ">>> 3/4 create admin..."
+          superset fab create-admin \
+            --username "${SUPERSET_ADMIN_USERNAME:-admin}" \
+            --password "${SUPERSET_ADMIN_PASSWORD:-admin}" \
+            --firstname Admin \
+            --lastname User \
+            --email "${SUPERSET_ADMIN_EMAIL:-admin@example.org}" \
+            2>/dev/null || true
+          echo ">>> 4/4 init complete!"
+        envFrom:
+        - secretRef:
+            name: superset-secret
+        - configMapRef:
+            name: superset-config
+        env:
+        - name: SQLALCHEMY_DATABASE_URI
+          value: "postgresql+psycopg2://superset:superset@superset-postgres:5432/superset"
+        volumeMounts:
+        - name: config
+          mountPath: /app/pythonpath/superset_config.py
+          subPath: superset_config.py
+      volumes:
+      - name: config
+        configMap:
+          name: superset-config
+          items:
+          - key: superset_config.py
+            path: superset_config.py

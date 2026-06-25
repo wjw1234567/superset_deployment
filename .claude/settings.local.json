@@ -24,7 +24,11 @@
       "Bash(chmod +x /d/Pycharm_Project/Superset/quick-auth.sh)",
       "Bash(MSYS2_ARG_CONV_EXCL=* docker compose exec -T superset sh -c ' *)",
       "Bash(bash *)",
-      "Bash(grep -n '\\\\$UID' /d/Pycharm_Project/Superset/quick-auth.sh)"
+      "Bash(grep -n '\\\\$UID' /d/Pycharm_Project/Superset/quick-auth.sh)",
+      "Bash(grep -v \"^Loaded\\\\|^/app\\\\|^  war\\\\|^2026\\\\|^INFO\\\\|^$\")",
+      "Bash(curl http://host.docker.internal:8123 -d \"SELECT 1\")",
+      "Bash(chmod +x /d/Pycharm_Project/Superset/k8s/deploy.sh)",
+      "Bash(chmod +x *)"
     ]
   }
 }

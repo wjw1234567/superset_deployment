@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: superset-worker
+  namespace: superset
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: superset-worker
+  template:
+    metadata:
+      labels:
+        app: superset-worker
+    spec:
+      containers:
+      - name: celery
+        image: your_dockerhub_id/superset-custom:6.0.0
+        command:
+        - sh
+        - -c
+        - celery -A superset.tasks.celery_app:app worker --pool=prefork -c 4 -l INFO
+        envFrom:
+        - secretRef:
+            name: superset-secret
+        - configMapRef:
+            name: superset-config
+        env:
+        - name: SQLALCHEMY_DATABASE_URI
+          value: "postgresql+psycopg2://superset:superset@superset-postgres:5432/superset"
+        volumeMounts:
+        - name: config
+          mountPath: /app/pythonpath/superset_config.py
+          subPath: superset_config.py
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "2Gi"
+            cpu: "1"
+      volumes:
+      - name: config
+        configMap:
+          name: superset-config
+          items:
+          - key: superset_config.py
+            path: superset_config.py
