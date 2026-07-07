@@ -86,6 +86,8 @@ AUTH_ROLES_MAPPING = {
     "superset_admins": ["Admin"],
     "superset_users": ["Gamma"],
     "IT": ["IT_User"],
+    "hr_user": ["hr_user"],
+    "hr_admin": ["hr_admin"]
 }
 
 # 登录时自动同步 LDAP 组到用户角色
@@ -158,9 +160,11 @@ RLS_CLICKHOUSE_DATABASE = "superset"
 RLS_CONFIG = {
     "personal_tables": [
         "user_rls_map_it",
+        "user_rls_map_hr",
     ],
     "group_tables": [
         ("user_group_map_it", "group_rls_map_it"),
+        ("user_group_map_hr", "group_rls_map_hr"),
     ],
 }
 
