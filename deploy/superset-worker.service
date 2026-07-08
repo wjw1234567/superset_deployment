@@ -1,0 +1,20 @@
+[Unit]
+Description=Superset Celery Worker
+After=network.target
+
+[Service]
+Type=simple
+User=superset
+Group=superset
+WorkingDirectory=/opt/superset
+Environment=PATH=/opt/superset/venv/bin:/usr/local/bin:/usr/bin
+Environment=SUPERSET_CONFIG_PATH=/etc/superset/superset_config.py
+Environment=PYTHONPATH=/etc/superset
+ExecStart=/opt/superset/venv/bin/celery \
+    -A superset.tasks.celery_app:app worker \
+    --pool=prefork -c 4 -l INFO
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

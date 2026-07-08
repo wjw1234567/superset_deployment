@@ -1,0 +1,24 @@
+[Unit]
+Description=Superset Web Service
+After=network.target
+
+[Service]
+Type=simple
+User=superset
+Group=superset
+WorkingDirectory=/opt/superset
+Environment=PATH=/opt/superset/venv/bin:/usr/local/bin:/usr/bin
+Environment=SUPERSET_CONFIG_PATH=/etc/superset/superset_config.py
+Environment=PYTHONPATH=/etc/superset
+ExecStart=/opt/superset/venv/bin/gunicorn \
+    --bind 0.0.0.0:8088 \
+    --workers 4 \
+    --timeout 120 \
+    --limit-request-line 0 \
+    --limit-request-field_size 0 \
+    'superset.app:create_app()'
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
